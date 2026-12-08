@@ -3,7 +3,7 @@
 وب‌اپلیکیشن فارسی و راست‌چین برای انتشار خصوصی عکس، ویدیو و موسیقی با دسترسی اشتراکی. پرداخت آنلاین در این پروژه وجود ندارد؛ مدیر اشتراک‌ها را دستی فعال می‌کند.
 
 ## امکانات پیاده‌سازی‌شده
-- ثبت‌نام و ورود با ایمیل و رمز عبور (Supabase Auth)؛ تأیید ایمیل با کد ۶ رقمی و امکان ارسال دوباره کد
+- ثبت‌نام و ورود با نام کاربری و رمز عبور؛ ایمیل فقط به‌صورت داخلی برای سازگاری Supabase نگهداری می‌شود
 - پروفایل کاربر، تغییر نام و تصویر پروفایل
 - کتابخانه مشترک؛ تمام اعضای دارای اشتراک فعال رسانه‌های همه آپلودکننده‌ها را می‌بینند
 - دسته‌بندی عکس، ویدیو و صوت، جست‌وجو و پخش درون سایت
@@ -12,6 +12,15 @@
 - اشتراک دستی ۷، ۳۰ و ۳۶۵ روزه
 - فضای خصوصی فایل‌ها، لینک‌های امضاشده موقت و محدودیت حجم هر فایل تا ۵۰۰ مگابایت
 - طراحی واکنش‌گرا برای موبایل و دسکتاپ
+
+## فعال‌سازی ورود با نام کاربری (مهم)
+1. پس از انتشار این نسخه، یک‌بار فایل `supabase/username-auth-migration.sql` را در Supabase → SQL Editor اجرا کن. این migration حساب‌های قبلی را حذف یا عوض نمی‌کند؛ نام کاربری حساب‌های موجود از بخش قبل از `@` در ایمیل فعلی ساخته می‌شود.
+2. برای دیدن نام کاربری فعلی حساب‌ها اجرا کن: `select username from public.profiles order by created_at;` نام کاربری مدیر قبلی نیز از همین روش حفظ می‌شود.
+3. در Cloudflare Workers → koshtargah → Settings → Variables and Secrets، مقدار `SUPABASE_SERVICE_ROLE_KEY` را به‌صورت **Secret** اضافه کن. این کلید را هرگز در کد مرورگر، GitHub یا چت قرار نده.
+4. مقادیر عمومی `NEXT_PUBLIC_SUPABASE_URL` و `NEXT_PUBLIC_SUPABASE_ANON_KEY` مثل قبل باقی می‌مانند.
+5. پس از اجرای migration و افزودن Secret، Deploy مجدد کن. ثبت‌نام جدید با نام کاربری و رمز عبور انجام می‌شود و ایمیل واقعی از کاربر درخواست نمی‌شود.
+
+نکته: این نسخه برای حساب‌های جدید یک ایمیل داخلی غیرقابل‌دریافت می‌سازد تا Supabase Auth کار کند؛ هیچ ایمیل تأییدی ارسال نمی‌شود. ورود با نام کاربری از API سمت سرور انجام می‌شود.
 
 ## راه‌اندازی محلی
 1. Node.js نسخه 20.9 یا جدیدتر نصب باشد.
@@ -36,13 +45,6 @@ where id = 'YOUR_AUTH_USER_UUID';
 
 4. از سایت خارج و دوباره وارد شو. گزینه «مدیریت کاربران» در منو ظاهر می‌شود.
 
-## تنظیم تأیید ایمیل با کد ۶ رقمی
-1. در Supabase برو به Authentication → Providers → Email و مطمئن شو Email provider فعال است.
-2. در Authentication → Email Templates، قالب Confirm signup را باز کن.
-3. متن قالب را طوری تنظیم کن که کد یک‌بارمصرف نمایش داده شود؛ از متغیر `{{ .Token }}` استفاده کن (نه فقط لینک `{{ .ConfirmationURL }}`).
-4. در Authentication → URL Configuration، آدرس سایتت را به عنوان Site URL ثبت کن و آدرس‌های توسعه/انتشار موردنیاز را در Redirect URLs مجاز کن.
-5. برای آزمایش، با یک ایمیل واقعی ثبت‌نام کن؛ کد ۶ رقمی را از ایمیل وارد کن. اگر ایمیل نمی‌رسد، پوشه Spam و تنظیمات SMTP/ارسال ایمیل Supabase را بررسی کن.
-
 ## مدیریت اعضا
 در پنل مدیریت می‌توانی:
 - اشتراک هر عضو را بدون پرداخت فعال کنی: ۷ روزه، ۳۰ روزه، ۳۶۵ روزه یا لغو اشتراک.
@@ -58,7 +60,7 @@ where id = 'YOUR_AUTH_USER_UUID';
 1. Node.js نسخه 20.9 یا جدیدتر نصب کن و این پوشه را در ترمینال باز کن.
 2. اجرا کن: `npm install`
 3. وارد حساب Cloudflare شو: `npx wrangler login`
-4. متغیرهای Supabase را در Cloudflare Dashboard → Workers & Pages → koshtargah → Settings → Variables and Secrets اضافه کن: `NEXT_PUBLIC_SUPABASE_URL` و `NEXT_PUBLIC_SUPABASE_ANON_KEY`. برای محیط محلی هم `.dev.vars.example` را به `.dev.vars` کپی و مقادیر را پر کن.
+4. متغیرهای Supabase را در Cloudflare Dashboard → Workers & Pages → koshtargah → Settings → Variables and Secrets اضافه کن: `NEXT_PUBLIC_SUPABASE_URL` و `NEXT_PUBLIC_SUPABASE_ANON_KEY` و Secret با نام `SUPABASE_SERVICE_ROLE_KEY`. برای محیط محلی هم `.dev.vars.example` را به `.dev.vars` کپی و مقادیر را پر کن.
 5. برای تست محلی در محیط Workers اجرا کن: `npm run preview`
 6. برای انتشار اجرا کن: `npm run deploy`
 7. پس از انتشار، آدرس رایگان Worker با پسوند `workers.dev` در داشبورد Cloudflare نمایش داده می‌شود.
