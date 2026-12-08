@@ -21,6 +21,8 @@ export default function Home() {
   const [tab, setTab] = useState('all');
   const [page, setPage] = useState('library');
   const [authMode, setAuthMode] = useState('login');
+  const [awaitingEmailVerification, setAwaitingEmailVerification] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -66,7 +68,42 @@ export default function Home() {
       ? await supabase.auth.signInWithPassword({ email, password })
       : await supabase.auth.signUp({ email, password, options: { data: { display_name: displayName } } });
     if (result.error) setMessage(result.error.message);
-    else if (authMode === 'signup' && !result.data.session) setMessage('حساب ساخته شد؛ ایمیلت را برای تأیید بررسی کن. پس از آن مدیر باید اشتراک را فعال کند.');
+    else if (authMode === 'signup' && !result.data.session) {
+      setAwaitingEmailVerification(true);
+      setMessage('کد تأیید به ایمیلت ارسال شد. پوشه Spam را هم بررسی کن.');
+    } else if (authMode === 'signup' && result.data.session) {
+      setMessage('حساب ساخته شد و ایمیل تأیید شده است. مدیر باید اشتراک را فعال کند.');
+    }
+    setBusy(false);
+  }
+
+  async function verifyEmailCode(e) {
+    e.preventDefault();
+    if (!supabase || verificationCode.trim().length !== 6) {
+      setMessage('کد تأیید باید ۶ رقم باشد.');
+      return;
+    }
+    setBusy(true); setMessage('');
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: verificationCode.trim(),
+      type: 'signup',
+    });
+    if (error) setMessage(error.message);
+    else {
+      setAwaitingEmailVerification(false);
+      setVerificationCode('');
+      setMessage('ایمیلت با موفقیت تأیید شد. اکنون می‌توانی وارد شوی؛ مدیر باید اشتراکت را فعال کند.');
+      setAuthMode('login');
+    }
+    setBusy(false);
+  }
+
+  async function resendVerificationCode() {
+    if (!supabase || !email.trim()) return;
+    setBusy(true); setMessage('');
+    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
+    setMessage(error ? error.message : 'کد تأیید دوباره ارسال شد. ایمیلت و پوشه Spam را بررسی کن.');
     setBusy(false);
   }
 
@@ -148,7 +185,17 @@ export default function Home() {
 
   if (!supabase) return <main className="auth-shell"><div className="auth-card"><div className="brand-mark">K</div><div className="eyebrow">PRIVATE MEDIA SPACE</div><h1>KOSHTARGAH</h1><p className="muted">برای راه‌اندازی، متغیرهای Supabase را در فایل .env.local تنظیم کن.</p><div className="notice">راهنمای نصب در README پروژه قرار دارد.</div></div></main>;
 
-  if (!session) return <main className="auth-shell"><div className="auth-card"><div className="brand-mark">K</div><div className="eyebrow">PRIVATE MEDIA SPACE</div><h1>KOSHTARGAH</h1><p className="muted">فضای خصوصی عکس، ویدیو و موسیقی</p><div className="auth-tabs"><button className={authMode === 'login' ? 'selected' : ''} onClick={() => setAuthMode('login')}>ورود</button><button className={authMode === 'signup' ? 'selected' : ''} onClick={() => setAuthMode('signup')}>ساخت حساب</button></div><form onSubmit={authenticate}>{authMode === 'signup' && <label>نام نمایشی<input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="نام شما" required /></label>}<label>ایمیل<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" required /></label><label>رمز عبور<input type="password" value={password} onChange={e => setPassword(e.target.value)} minLength={6} placeholder="حداقل ۶ کاراکتر" required /></label><button className="primary full" disabled={busy}>{busy ? 'لطفاً صبر کن…' : authMode === 'login' ? 'ورود به حساب' : 'ثبت‌نام'}</button></form>{message && <div className="notice">{message}</div>}<p className="tiny muted">ثبت‌نام به‌تنهایی دسترسی ایجاد نمی‌کند؛ مدیر باید اشتراک حساب را فعال کند.</p></div></main>;
+  if (!session) return <main className="auth-shell"><div className="auth-card"><div className="brand-mark">K</div><div className="eyebrow">PRIVATE MEDIA SPACE</div><h1>KOSHTARGAH</h1><p className="muted">فضای خصوصی عکس، ویدیو و موسیقی</p>
+    {!awaitingEmailVerification ? <>
+      <div className="auth-tabs"><button className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); setMessage(''); }}>ورود</button><button className={authMode === 'signup' ? 'selected' : ''} onClick={() => { setAuthMode('signup'); setMessage(''); }}>ساخت حساب</button></div>
+      <form onSubmit={authenticate}>{authMode === 'signup' && <label>نام نمایشی<input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="نام شما" required /></label>}<label>ایمیل<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required /></label><label>رمز عبور<input type="password" value={password} onChange={e => setPassword(e.target.value)} minLength={6} placeholder="حداقل ۶ کاراکتر" autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} required /></label><button className="primary full" disabled={busy}>{busy ? 'لطفاً صبر کن…' : authMode === 'login' ? 'ورود به حساب' : 'ثبت‌نام و دریافت کد'}</button></form>
+    </> : <>
+      <div className="notice">کد ۶ رقمی ارسال‌شده به {email} را وارد کن.</div>
+      <form onSubmit={verifyEmailCode}><label>کد تأیید ایمیل<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={verificationCode} onChange={e => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="۱۲۳۴۵۶" required /></label><button className="primary full" disabled={busy || verificationCode.length !== 6}>{busy ? 'در حال بررسی…' : 'تأیید ایمیل'}</button></form>
+      <button className="secondary full" onClick={resendVerificationCode} disabled={busy}>ارسال دوباره کد</button>
+      <button className="text-button" onClick={() => { setAwaitingEmailVerification(false); setVerificationCode(''); setMessage(''); }}>بازگشت</button>
+    </>}
+    {message && <div className="notice">{message}</div>}<p className="tiny muted">ثبت‌نام به‌تنهایی دسترسی ایجاد نمی‌کند؛ مدیر باید اشتراک حساب را فعال کند.</p></div></main>;
 
   return <main className="app-shell">
     <aside className="sidebar"><div className="brand"><span className="brand-mark small">K</span><div><b>KOSHTARGAH</b><small>PRIVATE MEDIA SPACE</small></div></div><div className="side-label">فضای رسانه</div>
